@@ -24,7 +24,7 @@ async function aw(path,method='GET',body,session){
 async function ensureDataStore(){
  try{await aw('/databases/'+DB,'POST',{databaseId:DB,name:'Hamrah Online'});}catch(e){if(e.code!==409)throw e;}
  try{await aw('/databases/'+DB+'/collections/'+TABLE,'POST',{collectionId:TABLE,name:'Shared data',permissions:[],documentSecurity:false});}catch(e){if(e.code!==409)throw e;}
- try{await aw('/databases/'+DB+'/collections/'+TABLE+'/attributes/string','POST',{key:'payload',size:100000,required:true});}catch(e){if(e.code!==409)throw e;}
+ try{await aw('/databases/'+DB+'/collections/'+TABLE+'/attributes/mediumtext','POST',{key:'payload',required:true});}catch(e){if(e.code!==409)throw e;}
 }
 let storeReady;
 app.use('/api',async(_req,res,next)=>{try{storeReady=storeReady||ensureDataStore();await storeReady;next();}catch(e){console.error('Appwrite setup:',e.message);res.status(503).json({error:'ذخیره‌سازی آنلاین آماده نیست: '+e.message});}});
