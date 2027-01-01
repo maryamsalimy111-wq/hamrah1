@@ -111,30 +111,86 @@ app.get('/api/me',async(req,res)=>{
 });
 function groupId(code){return 'g_'+crypto.createHash('sha256').update(String(code)).digest('hex').slice(0,32);}
 const rowsPath=()=>'/tablesdb/'+DB+'/tables/'+TABLE+'/rows/';
+async function readGroupState(code){
+ try{const row=await aw(rowsPath()+groupId(code));return JSON.parse(row.payload||'{}');}
+ catch(error){if(error.code===404)return {tasks:[],sessions:[],archives:[],timerPlan:null};throw error;}
+}
+async function writeGroupState(code,state){
+ const id=groupId(code),payload=JSON.stringify(state);
+ if(payload.length>95000)throw Object.assign(new Error('حجم اطلاعات بیش از حد مجاز است.'),{code:413});
+ const rowData={pairId:id,payload,updatedAt:new Date().toISOString()};
+ try{await aw(rowsPath()+id,'PUT',{data:rowData});}
+ catch(error){
+  if(error.code!==404)throw error;
+  try{await aw(rowsPath(),'POST',{rowId:id,data:rowData});}
+  catch(createError){if(createError.code!==409)throw createError;await aw(rowsPath()+id,'PUT',{data:rowData});}
+ }
+}
+function validGroupForUser(user,code){
+ const prefs=user.prefs||{};
+ if(!prefs.group||prefs.group!==code||!['counselor','student'].includes(prefs.role))
+  throw Object.assign(new Error('این گروه به حساب شما متصل نیست.'),{code:403});
+ return prefs.role;
+}
 app.get('/api/state',async(req,res)=>{
  try{
-  await current(req);
-  const code=String(req.query.group||'');
+  const {user}=await current(req),code=String(req.query.group||'');
   if(code.length<12||code.length>80)return res.status(400).json({error:'کد گروه معتبر نیست.'});
-  try{const row=await aw(rowsPath()+groupId(code));res.json(JSON.parse(row.payload||'{}'));}
-  catch(error){if(error.code===404)return res.json({tasks:[],sessions:[],archives:[]});throw error;}
+  const role=validGroupForUser(user,code),state=await readGroupState(code);
+  res.json({...state,role});
  }catch(error){fail(res,error);}
 });
 app.put('/api/state',async(req,res)=>{
  try{
-  await current(req);
-  const code=String((req.body||{}).group||'');
+  const {user}=await current(req),body=req.body||{},code=String(body.group||'');
   if(code.length<12||code.length>80)return res.status(400).json({error:'کد گروه معتبر نیست.'});
-  const id=groupId(code);
-  const payload=JSON.stringify({tasks:Array.isArray(req.body.tasks)?req.body.tasks:[],sessions:Array.isArray(req.body.sessions)?req.body.sessions:[],archives:Array.isArray(req.body.archives)?req.body.archives:[]});
-  if(payload.length>95000)return res.status(413).json({error:'حجم اطلاعات بیش از حد مجاز است.'});
-  const rowData={pairId:id,payload,updatedAt:new Date().toISOString()};
-  try{await aw(rowsPath()+id,'PUT',{data:rowData});}
-  catch(error){
-   if(error.code!==404)throw error;
-   try{await aw(rowsPath(),'POST',{rowId:id,data:rowData});}
-   catch(createError){if(createError.code!==409)throw createError;await aw(rowsPath()+id,'PUT',{data:rowData});}
+  const role=validGroupForUser(user,code),old=await readGroupState(code);
+  const oldTasks=Array.isArray(old.tasks)?old.tasks:[],incoming=Array.isArray(body.tasks)?body.tasks:[];
+  const byId=new Map(oldTasks.map(t=>[String(t.id),t]));
+  const submitted=new Map(incoming.filter(t=>t&&t.id).map(t=>[String(t.id),t]));
+  const tasks=[];
+  for(const previous of oldTasks){
+   const next=submitted.get(String(previous.id));
+   const mine=previous.createdBy===user.$id;
+   if(!next){
+    if(role==='counselor'&&mine&&previous.creatorRole==='counselor')continue;
+    if(role==='student'&&mine&&previous.personal===true)continue;
+    tasks.push(previous);continue;
+   }
+   if(role==='student'){
+    const updated={...previous,done:!!next.done};
+    if(updated.done!==!!previous.done){updated.doneAt=updated.done?new Date().toISOString():null;updated.doneBy=updated.done?user.$id:null;}
+    tasks.push(updated);
+   }else{
+    if(mine&&previous.creatorRole==='counselor'){
+     tasks.push({...previous,title:String(next.title||previous.title).slice(0,200),desc:String(next.desc||'').slice(0,2000),date:String(next.date||''),priority:String(next.priority||'عادی'),done:!!previous.done});
+    }else tasks.push(previous);
+   }
+   submitted.delete(String(previous.id));
   }
+  for(const next of submitted.values()){
+   if(!next||!next.id||!String(next.title||'').trim())continue;
+   tasks.unshift({id:String(next.id),title:String(next.title).slice(0,200),desc:String(next.desc||'').slice(0,2000),date:String(next.date||''),priority:String(next.priority||'عادی'),done:false,created:Date.now(),createdBy:user.$id,creatorRole:role,personal:role==='student'});
+  }
+  const oldSessions=Array.isArray(old.sessions)?old.sessions:[];
+  const incomingSessions=Array.isArray(body.sessions)?body.sessions:[];
+  const sessions=oldSessions.slice();
+  if(role==='student'){
+   const known=new Set(oldSessions.map(s=>String(s.id)));
+   for(const s of incomingSessions){
+    if(s&&s.id&&!known.has(String(s.id))&&Number(s.duration)>0&&Number(s.duration)<86400000){
+     sessions.unshift({id:String(s.id),subject:String(s.subject||'مطالعه').slice(0,120),duration:Number(s.duration),end:Number(s.end)||Date.now(),createdBy:user.$id});
+     known.add(String(s.id));
+    }
+   }
+  }
+  let timerPlan=old.timerPlan||null;
+  if(role==='counselor'&&body.timerPlan!==undefined){
+   const p=body.timerPlan;
+   timerPlan=p&&p.subject?{subject:String(p.subject).slice(0,120),minutes:Math.max(1,Math.min(600,Number(p.minutes)||25)),updatedAt:Date.now(),updatedBy:user.$id}:null;
+  }
+  const state={tasks,sessions,archives:Array.isArray(old.archives)?old.archives:[],timerPlan};
+  await writeGroupState(code,state);
   res.json({ok:true,savedAt:new Date().toISOString()});
  }catch(error){fail(res,error);}
 });
