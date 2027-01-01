@@ -17,8 +17,9 @@ async function aw(path,method='GET',body,session){
  if(KEY&&!path.startsWith('/account'))headers['X-Appwrite-Key']=KEY;
  if(session)headers['X-Appwrite-Session']=session;
  const r=await fetch(ENDPOINT+path,{method,headers,body:body?JSON.stringify(body):undefined});
- const data=await r.json().catch(()=>({}));
- if(!r.ok) {const e=new Error(data.message||'Appwrite request failed');e.code=r.status;throw e;}
+ const raw=await r.text();
+ let data={};try{data=raw?JSON.parse(raw):{};}catch{}
+ if(!r.ok) {const detail=data.message||raw.slice(0,500)||'بدون متن پاسخ';const e=new Error('Appwrite HTTP '+r.status+': '+detail);e.code=r.status;throw e;}
  return data;
 }
 async function ensureDataStore(){
