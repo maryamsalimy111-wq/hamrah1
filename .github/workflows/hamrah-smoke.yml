@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "server.js"
+      - "index.html"
       - ".github/workflows/hamrah-smoke.yml"
   workflow_dispatch:
 
@@ -16,16 +17,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check app and Appwrite connection
+      - name: Check production UI, API session handling, and Appwrite
         run: |
           node --input-type=module <<'NODE'
-          const url = 'https://hamrah1.onrender.com/health';
-          const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
-          const body = await response.json().catch(() => ({}));
-          console.log('HTTP status:', response.status);
-          console.log('Health response:', JSON.stringify(body));
-          if (!response.ok || body.ok !== true || body.storage !== 'connected') {
-            throw new Error('Production health check failed');
+          const base = 'https://hamrah1.onrender.com';
+          const homepage = await fetch(base + '/', { signal: AbortSignal.timeout(90000) });
+          const html = await homepage.text();
+          if (!homepage.ok || !html.includes('id="authBtn"') || !html.includes('id="signupTab"')) {
+            throw new Error('Production login/signup page did not load correctly');
           }
-          console.log('PASS: Render app and Appwrite TablesDB are reachable.');
+          console.log('PASS: Homepage and login/signup controls are served.');
+
+          const health = await fetch(base + '/health', { signal: AbortSignal.timeout(90000) });
+          const healthBody = await health.json().catch(() => ({}));
+          console.log('Health:', health.status, JSON.stringify(healthBody));
+          if (!health.ok || healthBody.ok !== true || healthBody.storage !== 'connected') {
+            throw new Error('Appwrite TablesDB connectivity check failed');
+          }
+          console.log('PASS: Appwrite TablesDB is connected.');
+
+          const me = await fetch(base + '/api/me', { signal: AbortSignal.timeout(30000) });
+          if (me.status !== 401) {
+            throw new Error('Unauthenticated session check returned unexpected status ' + me.status);
+          }
+          console.log('PASS: Protected account API correctly rejects requests without a session.');
           NODE
