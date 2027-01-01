@@ -75,7 +75,7 @@ app.post('/api/signup',async(req,res)=>{
   const user=await aw('/account','GET',undefined,session.secret);
   let prefs=user.prefs||{};
   if(!prefs.group||!prefs.role)prefs=await updatePrefs(session.secret,user,{group:prefs.group||group,role:prefs.role||role});
-  res.json({ok:true,user:{name:user.name,email:user.email,prefs}});
+  res.json({ok:true,user:{id:user.$id,name:user.name,email:user.email,prefs}});
  }catch(error){fail(res,error);}
 });
 app.post('/api/login',async(req,res)=>{
@@ -85,7 +85,7 @@ app.post('/api/login',async(req,res)=>{
   const session=await aw('/account/sessions/email','POST',{email,password});
   setSession(res,session);
   const user=await aw('/account','GET',undefined,session.secret);
-  res.json({ok:true,user:{name:user.name,email:user.email,prefs:user.prefs||{}}});
+  res.json({ok:true,user:{id:user.$id,name:user.name,email:user.email,prefs:user.prefs||{}}});
  }catch(error){fail(res,error);}
 });
 app.post('/api/group/setup',async(req,res)=>{
@@ -107,7 +107,7 @@ app.post('/api/logout',async(req,res)=>{
  res.clearCookie('hamrah_session',{path:'/',secure:true,sameSite:'strict'});res.json({ok:true});
 });
 app.get('/api/me',async(req,res)=>{
- try{const {user}=await current(req);res.json({user:{name:user.name,email:user.email,prefs:user.prefs||{}}});}catch(error){fail(res,error);}
+ try{const {user}=await current(req);res.json({user:{id:user.$id,name:user.name,email:user.email,prefs:user.prefs||{}}});}catch(error){fail(res,error);}
 });
 function groupId(code){return 'g_'+crypto.createHash('sha256').update(String(code)).digest('hex').slice(0,32);}
 const rowsPath=()=>'/tablesdb/'+DB+'/tables/'+TABLE+'/rows/';
