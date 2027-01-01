@@ -27,6 +27,10 @@ jobs:
             throw new Error('Production login/signup page did not load correctly');
           }
           console.log('PASS: Homepage and login/signup controls are served.');
+          const script = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+          if (!script) throw new Error('Application script was not found');
+          new Function(script[1]);
+          console.log('PASS: Browser application JavaScript parses successfully.');
 
           const health = await fetch(base + '/health', { signal: AbortSignal.timeout(90000) });
           const healthBody = await health.json().catch(() => ({}));
