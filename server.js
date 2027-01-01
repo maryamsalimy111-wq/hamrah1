@@ -14,7 +14,7 @@ function ready(){if(!ENDPOINT||!PROJECT||!KEY)throw new Error('Appwrite environm
 async function aw(path,method='GET',body,session){
  ready();
  const headers={'X-Appwrite-Project':PROJECT,'Content-Type':'application/json'};
- if(KEY)headers['X-Appwrite-Key']=KEY;
+ if(KEY&&!path.startsWith('/account'))headers['X-Appwrite-Key']=KEY;
  if(session)headers['X-Appwrite-Session']=session;
  const r=await fetch(ENDPOINT+path,{method,headers,body:body?JSON.stringify(body):undefined});
  const data=await r.json().catch(()=>({}));
