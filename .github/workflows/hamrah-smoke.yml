@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - name: Check production UI, API session handling, and Appwrite
+      - name: Check production UI, JavaScript, session handling, and Appwrite
         run: |
           node --input-type=module <<'NODE'
           const base = 'https://hamrah1.onrender.com';
@@ -27,22 +27,19 @@ jobs:
             throw new Error('Production login/signup page did not load correctly');
           }
           console.log('PASS: Homepage and login/signup controls are served.');
-          const script = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+          const script = html.match(/<script>([\s\S]*?)<\/script>/);
           if (!script) throw new Error('Application script was not found');
           new Function(script[1]);
           console.log('PASS: Browser application JavaScript parses successfully.');
 
           const health = await fetch(base + '/health', { signal: AbortSignal.timeout(90000) });
           const healthBody = await health.json().catch(() => ({}));
-          console.log('Health:', health.status, JSON.stringify(healthBody));
           if (!health.ok || healthBody.ok !== true || healthBody.storage !== 'connected') {
-            throw new Error('Appwrite TablesDB connectivity check failed');
+            throw new Error('Appwrite TablesDB connectivity check failed: ' + JSON.stringify(healthBody));
           }
           console.log('PASS: Appwrite TablesDB is connected.');
 
           const me = await fetch(base + '/api/me', { signal: AbortSignal.timeout(30000) });
-          if (me.status !== 401) {
-            throw new Error('Unauthenticated session check returned unexpected status ' + me.status);
-          }
-          console.log('PASS: Protected account API correctly rejects requests without a session.');
+          if (me.status !== 401) throw new Error('Unauthenticated API check returned ' + me.status);
+          console.log('PASS: Protected account API rejects requests without a session.');
           NODE
