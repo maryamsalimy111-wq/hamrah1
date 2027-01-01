@@ -16,7 +16,7 @@ async function aw(route,method='GET',body,session){
  ready();
  const headers={'X-Appwrite-Project':PROJECT,'Content-Type':'application/json','X-Appwrite-Response-Format':'1.6.0'};
  if(KEY&&!route.startsWith('/account'))headers['X-Appwrite-Key']=KEY;
- if(session)headers['X-Appwrite-Session']=session;
+ if(session)headers['Cookie']='a_session_'+PROJECT+'='+encodeURIComponent(session);
  const response=await fetch(ENDPOINT+route,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
  const raw=await response.text();
  let data={};try{data=raw?JSON.parse(raw):{};}catch{}
