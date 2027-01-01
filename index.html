@@ -41,4 +41,5 @@ $('shareBtn').onclick=()=>{if(navigator.share)navigator.share({title:'کد ات�
 $('download').onclick=()=>{let text='گزارش همراه\nوظایف: '+data.tasks.length+'\n'+data.tasks.map(t=>t.title+' | '+(t.done?'انجام‌شده':'باقی‌مانده')).join('\n')+'\nجلسات:\n'+data.sessions.map(s=>s.subject+' | '+Math.round(s.duration/60000)+' دقیقه').join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'}));a.download='hamrah-report.txt';a.click();};
 $('logout').onclick=async()=>{await api('/api/logout',{method:'POST'});location.reload();};
 (async()=>{try{let d=await api('/api/me');group=localStorage.getItem('hamrah_group')||'';role=localStorage.getItem('hamrah_role')||'student';if(group)await enter(d.user);else{ $('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent='برای این دستگاه کد گروه وارد نشده است. از حساب مشاور کد را دریافت کن.';}}catch{$('auth').classList.remove('hidden');}})();
+setMode('login');
 </script></body></html>
