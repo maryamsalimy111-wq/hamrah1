@@ -138,7 +138,7 @@ app.put('/api/state',async(req,res)=>{
   res.json({ok:true,savedAt:new Date().toISOString()});
  }catch(error){fail(res,error);}
 });
-app.get('/health',(_req,res)=>res.json({ok:true,app:'hamrah',storage:'appwrite-tablesdb'}));
+app.get('/health',async(_req,res)=>{try{await ensureDataStore();res.json({ok:true,app:'hamrah',storage:'connected'});}catch(error){console.error('Health check:',error.message);res.status(503).json({ok:false,app:'hamrah',storage:'unavailable'});}});
 app.use(express.static(__dirname,{extensions:['html']}));
 app.get('*',(_req,res)=>res.sendFile(path.join(__dirname,'index.html')));
 app.listen(PORT,()=>console.log('Hamrah listening on '+PORT));
