@@ -17,6 +17,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - uses: actions/checkout@v4
+      - name: Check server JavaScript syntax
+        run: node --check server.js
       - name: Check production UI, JavaScript, session handling, and Appwrite
         run: |
           node --input-type=module <<'NODE'
