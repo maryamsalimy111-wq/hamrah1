@@ -15,7 +15,7 @@ function ready(){if(!ENDPOINT||!PROJECT||!KEY)throw new Error('تنظیمات Ap
 async function aw(route,method='GET',body,session){
  ready();
  const headers={'X-Appwrite-Project':PROJECT,'Content-Type':'application/json','X-Appwrite-Response-Format':'1.6.0'};
- if(KEY&&route==='/account/sessions/email')headers['X-Appwrite-Key']=KEY;
+ if(KEY&&(route==='/account/sessions/email'||route.startsWith('/tablesdb/')))headers['X-Appwrite-Key']=KEY;
  if(session){const secret=decodeURIComponent(String(session));headers['Cookie']='a_session_'+PROJECT+'='+encodeURIComponent(secret);headers['X-Appwrite-Session']=secret;}
  const response=await fetch(ENDPOINT+route,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
  const raw=await response.text();
