@@ -3,7 +3,7 @@ const crypto=require('crypto');
 const path=require('path');
 const app=express();
 const PORT=process.env.PORT||3000;
-const ENDPOINT=(process.env.APPWRITE_ENDPOINT||'').replace(/\/$/,'');
+const ENDPOINT=(process.env.APPWRITE_ENDPOINT||'https://fra.cloud.appwrite.io/v1').replace(/\/$/,'');
 const PROJECT=process.env.APPWRITE_PROJECT_ID;
 const KEY=process.env.APPWRITE_API_KEY;
 const DB='6b36d8210010728dc8c0';
@@ -15,8 +15,8 @@ function ready(){if(!ENDPOINT||!PROJECT||!KEY)throw new Error('تنظیمات Ap
 async function aw(route,method='GET',body,session){
  ready();
  const headers={'X-Appwrite-Project':PROJECT,'Content-Type':'application/json','X-Appwrite-Response-Format':'1.6.0'};
- if(KEY&&!route.startsWith('/account'))headers['X-Appwrite-Key']=KEY;
- if(session)headers['Cookie']='a_session_'+PROJECT+'='+encodeURIComponent(session);
+ if(KEY&&route==='/account/sessions/email')headers['X-Appwrite-Key']=KEY;
+ if(session){const secret=decodeURIComponent(String(session));headers['Cookie']='a_session_'+PROJECT+'='+encodeURIComponent(secret);headers['X-Appwrite-Session']=secret;}
  const response=await fetch(ENDPOINT+route,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
  const raw=await response.text();
  let data={};try{data=raw?JSON.parse(raw):{};}catch{}
@@ -30,7 +30,7 @@ async function aw(route,method='GET',body,session){
 }
 async function ensureDataStore(){await aw('/tablesdb/'+DB+'/tables/'+TABLE);}
 let storeReady;
-app.use('/api',async(_req,res,next)=>{
+app.use(['/api/state'],async(_req,res,next)=>{
  try{storeReady=storeReady||ensureDataStore();await storeReady;next();}
  catch(error){storeReady=null;console.error('Appwrite setup:',error.message);res.status(503).json({error:'اتصال به جدول آنلاین ناموفق بود. تنظیمات دیتابیس را بررسی کن.'});}
 });
@@ -60,7 +60,8 @@ function fail(res,error){
  res.status(error.code||500).json({error:error.message||'خطای سرور'});
 }
 function setSession(res,session){
- res.cookie('hamrah_session',session.secret,{httpOnly:true,secure:true,sameSite:'lax',expires:new Date(session.expire),path:'/'});
+ if(!session||!session.secret)throw new Error('Appwrite نشست ورود را برنگرداند؛ دسترسی sessions.write کلید API را بررسی کن.');
+ res.cookie('hamrah_session',session.secret,{httpOnly:true,secure:true,sameSite:'strict',expires:new Date(session.expire),path:'/'});
 }
 app.post('/api/signup',async(req,res)=>{
  try{
@@ -103,7 +104,7 @@ app.post('/api/group/setup',async(req,res)=>{
 });
 app.post('/api/logout',async(req,res)=>{
  try{const token=cookie(req,'hamrah_session');if(token)await aw('/account/sessions/current','DELETE',undefined,token);}catch{}
- res.clearCookie('hamrah_session',{path:'/',secure:true,sameSite:'lax'});res.json({ok:true});
+ res.clearCookie('hamrah_session',{path:'/',secure:true,sameSite:'strict'});res.json({ok:true});
 });
 app.get('/api/me',async(req,res)=>{
  try{const {user}=await current(req);res.json({user:{name:user.name,email:user.email,prefs:user.prefs||{}}});}catch(error){fail(res,error);}
