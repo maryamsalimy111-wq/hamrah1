@@ -1,0 +1,31 @@
+name: Hamrah production smoke test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server.js"
+      - ".github/workflows/hamrah-smoke.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check app and Appwrite connection
+        run: |
+          node --input-type=module <<'NODE'
+          const url = 'https://hamrah1.onrender.com/health';
+          const response = await fetch(url, { signal: AbortSignal.timeout(90000) });
+          const body = await response.json().catch(() => ({}));
+          console.log('HTTP status:', response.status);
+          console.log('Health response:', JSON.stringify(body));
+          if (!response.ok || body.ok !== true || body.storage !== 'connected') {
+            throw new Error('Production health check failed');
+          }
+          console.log('PASS: Render app and Appwrite TablesDB are reachable.');
+          NODE
