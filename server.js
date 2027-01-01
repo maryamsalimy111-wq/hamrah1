@@ -48,12 +48,24 @@ async function current(req){
  const user=await aw('/account','GET',undefined,token);
  return {user,token};
 }
-function fail(res,error){res.status(error.code||500).json({error:error.message||'خطای سرور'});}
+function fail(res,error){
+ if(error.code===429){
+  if(error.retryAfter)res.set('Retry-After',error.retryAfter);
+  return res.status(429).json({error:'محدودیت موقت درخواست‌های Appwrite فعال شده است. چند دقیقه صبر کن و فقط یک بار دیگر تلاش کن.'});
+ }
+ res.status(error.code||500).json({error:error.message||'خطای سرور'});
+}
 app.post('/api/signup',async(req,res)=>{
  try{
   const {name,email,password,role}=req.body||{};
   if(!name||!email||!password||password.length<8||!['counselor','student'].includes(role))return res.status(400).json({error:'نام، ایمیل، رمز حداقل ۸ حرف و نقش را کامل کن.'});
-  await aw('/account','POST',{userId:crypto.randomUUID(),email,password,name});
+  try{
+   await aw('/account','POST',{userId:crypto.randomUUID(),email,password,name});
+  }catch(createError){
+   // If a previous attempt created the account but session creation was rate-limited,
+   // let the same email/password continue to sign-in instead of failing as duplicate.
+   if(createError.code!==409)throw createError;
+  }
   const session=await aw('/account/sessions/email','POST',{email,password});
   res.cookie('hamrah_session',session.secret,{httpOnly:true,secure:true,sameSite:'strict',expires:new Date(session.expire),path:'/'});
   res.json({ok:true,user:{name,email,role}});
